@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VillageOps — نظام إدارة القرى السياحية</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#6b7a89;--accent:#0e7c66;--danger:#c0392b;--line:#e3e9ee}
+  *{box-sizing:border-box;font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink)}
+  header{background:var(--accent);color:#fff;padding:18px 24px}
+  header h1{margin:0;font-size:22px}
+  header p{margin:4px 0 0;opacity:.85;font-size:13px}
+  main{max-width:1100px;margin:24px auto;padding:0 16px 48px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat .n{font-size:26px;font-weight:700}
+  .stat .l{color:var(--muted);font-size:13px;margin-top:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:20px}
+  .card h2{margin:0 0 14px;font-size:17px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right}
+  th{color:var(--muted);font-weight:600}
+  .pos{color:var(--accent);font-weight:700}.neg{color:var(--danger);font-weight:700}
+  form{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  input,select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 18px;font-size:14px;cursor:pointer}
+  button.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+  .badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;background:#e8f4f1;color:var(--accent)}
+  .badge.open{background:#fdecea;color:var(--danger)}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>VillageOps — إدارة القرية السياحية</h1>
+  <p>نسخة تجريبية مفتوحة المصدر — كل البيانات المعروضة خيالية للتوضيح فقط</p>
+</header>
+<main>
+  <section class="stats" id="stats"></section>
+
+  <section class="card">
+    <h2>الوحدات وأرصدة الملّاك</h2>
+    <table>
+      <thead><tr><th>الوحدة</th><th>المالك</th><th>النوع</th><th>إجمالي المستحق</th><th>المدفوع</th><th>الرصيد</th></tr></thead>
+      <tbody id="units"></tbody>
+    </table>
+    <form id="addUnit">
+      <input name="code" placeholder="كود الوحدة (مثال: A-101)" required>
+      <input name="owner" placeholder="اسم المالك" required>
+      <select name="type"><option>شاليه</option><option>شقة</option><option>فيلا</option><option>استوديو</option></select>
+      <input name="charge" type="number" min="0" placeholder="رسوم الصيانة السنوية" required>
+      <button>إضافة وحدة</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>تسجيل دفعة</h2>
+    <form id="addPayment">
+      <select name="unit" id="payUnit" required></select>
+      <input name="amount" type="number" min="1" placeholder="المبلغ" required>
+      <select name="method"><option>نقدي</option><option>تحويل بنكي</option><option>بطاقة</option></select>
+      <button>تسجيل الدفعة</button>
+    </form>
+    <table style="margin-top:14px">
+      <thead><tr><th>التاريخ</th><th>الوحدة</th><th>المبلغ</th><th>طريقة الدفع</th></tr></thead>
+      <tbody id="payments"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>طلبات الخدمة</h2>
+    <table>
+      <thead><tr><th>الوحدة</th><th>الطلب</th><th>الحالة</th><th></th></tr></thead>
+      <tbody id="requests"></tbody>
+    </table>
+    <form id="addRequest">
+      <select name="unit" id="reqUnit" required></select>
+      <input name="text" placeholder="وصف الطلب" required style="flex:1;min-width:200px">
+      <button>إضافة طلب</button>
+    </form>
+  </section>
+
+  <button class="ghost" id="reset">استعادة البيانات التجريبية</button>
+</main>
+<footer>VillageOps — مشروع مفتوح المصدر برخصة MIT</footer>
+
+<script>
+const KEY = "villageops_demo_v1";
+const sample = () => ({
+  units: [
+    {code:"A-101", owner:"مالك تجريبي ١", type:"شاليه", charge:18000},
+    {code:"A-102", owner:"مالك تجريبي ٢", type:"شقة",   charge:12000},
+    {code:"B-201", owner:"مالك تجريبي ٣", type:"فيلا",  charge:35000},
+    {code:"B-202", owner:"مالك تجريبي ٤", type:"شاليه", charge:18000},
+    {code:"C-301", owner:"مالك تجريبي ٥", type:"استوديو", charge:8000}
+  ],
+  payments: [
+    {unit:"A-101", amount:18000, method:"تحويل بنكي", date:"2026-01-05"},
+    {unit:"A-102", amount:6000,  method:"نقدي",      date:"2026-02-11"},
+    {unit:"B-201", amount:20000, method:"تحويل بنكي", date:"2026-01-20"},
+    {unit:"C-301", amount:8000,  method:"بطاقة",     date:"2026-03-02"}
+  ],
+  requests: [
+    {unit:"A-102", text:"إصلاح تسريب في الحمام", done:false},
+    {unit:"B-201", text:"صيانة تكييف الصالة",   done:true},
+    {unit:"C-301", text:"دهان المدخل",           done:false}
+  ]
+});
+let db;
+try { db = JSON.parse(localStorage.getItem(KEY)) || sample(); }
+catch { db = sample(); }
+const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+const fmt = n => n.toLocaleString("ar-EG") + " ج.م";
+const paidFor = code => db.payments.filter(p => p.unit === code).reduce((s,p) => s + p.amount, 0);
+
+function render(){
+  const totalCharge = db.units.reduce((s,u) => s + u.charge, 0);
+  const totalPaid   = db.payments.reduce((s,p) => s + p.amount, 0);
+  const openReq     = db.requests.filter(r => !r.done).length;
+  document.getElementById("stats").innerHTML = [
+    [db.units.length, "وحدة مسجلة"],
+    [fmt(totalCharge), "إجمالي المستحق"],
+    [fmt(totalPaid), "إجمالي المحصّل"],
+    [fmt(totalCharge - totalPaid), "المتبقي على الملّاك"],
+    [openReq, "طلب خدمة مفتوح"]
+  ].map(([n,l]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+
+  document.getElementById("units").innerHTML = db.units.map(u => {
+    const paid = paidFor(u.code), bal = u.charge - paid;
+    return `<tr><td>${u.code}</td><td>${u.owner}</td><td>${u.type}</td>
+      <td>${fmt(u.charge)}</td><td>${fmt(paid)}</td>
+      <td class="${bal > 0 ? "neg" : "pos"}">${bal > 0 ? fmt(bal) + " مستحق" : "مسدد بالكامل"}</td></tr>`;
+  }).join("");
+
+  const opts = db.units.map(u => `<option value="${u.code}">${u.code} — ${u.owner}</option>`).join("");
+  document.getElementById("payUnit").innerHTML = opts;
+  document.getElementById("reqUnit").innerHTML = opts;
+
+  document.getElementById("payments").innerHTML = [...db.payments].reverse().map(p =>
+    `<tr><td>${p.date}</td><td>${p.unit}</td><td>${fmt(p.amount)}</td><td>${p.method}</td></tr>`).join("");
+
+  document.getElementById("requests").innerHTML = db.requests.map((r,i) =>
+    `<tr><td>${r.unit}</td><td>${r.text}</td>
+     <td><span class="badge ${r.done ? "" : "open"}">${r.done ? "تم التنفيذ" : "مفتوح"}</span></td>
+     <td>${r.done ? "" : `<button class="ghost" onclick="closeReq(${i})">إغلاق</button>`}</td></tr>`).join("");
+  save();
+}
+function closeReq(i){ db.requests[i].done = true; render(); }
+
+document.getElementById("addUnit").onsubmit = e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  db.units.push({code:f.get("code").trim(), owner:f.get("owner").trim(),
+                 type:f.get("type"), charge:+f.get("charge")});
+  e.target.reset(); render();
+};
+document.getElementById("addPayment").onsubmit = e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  db.payments.push({unit:f.get("unit"), amount:+f.get("amount"),
+                    method:f.get("method"), date:new Date().toISOString().slice(0,10)});
+  e.target.reset(); render();
+};
+document.getElementById("addRequest").onsubmit = e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  db.requests.push({unit:f.get("unit"), text:f.get("text").trim(), done:false});
+  e.target.reset(); render();
+};
+document.getElementById("reset").onclick = () => { db = sample(); render(); };
+render();
+</script>
+</body>
+</html>
